@@ -15,9 +15,8 @@ import SkeletonRows from '@/components/SkeletonRows.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { dataVersion } from '@/lib/dataVersion'
-import { relativeTime } from '@/lib/format'
 import { boardLocation, graphLocation } from '@/lib/links'
-import { STATE_META, percent, summaryCounts } from '@/lib/projectBoard'
+import { STATE_META, percent, ruRelative, summaryCounts } from '@/lib/projectBoard'
 
 const props = defineProps<{ project: string }>()
 
@@ -148,7 +147,7 @@ async function confirmDelete() {
           </h2>
           <p class="truncate text-[12px] text-faint">
             <template v-if="boardSummary.currentStage">Сейчас: {{ boardSummary.currentStage }} · </template>обновлено
-            {{ relativeTime(board.updatedAt) }}
+            {{ ruRelative(board.updatedAt) }}
           </p>
         </div>
         <span class="inline-flex shrink-0 items-center gap-1 text-[12.5px] text-muted transition group-hover:text-accent">

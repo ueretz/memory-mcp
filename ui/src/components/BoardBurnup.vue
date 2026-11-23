@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import type { BoardHistoryPoint } from '@/api/types'
 import { forecast, shortDate, type Measure } from '@/lib/projectBoard'
@@ -10,8 +10,18 @@ import { forecast, shortDate, type Measure } from '@/lib/projectBoard'
  */
 const props = defineProps<{ history: BoardHistoryPoint[]; measure: Measure }>()
 
-const W = 800
-const H = 260
+/** Drawn at the container's real width, so 11px text stays 11px at any size. */
+const container = ref<HTMLElement | null>(null)
+const width = ref(800)
+let observer: ResizeObserver | null = null
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => {
+    if (entry) width.value = Math.max(320, Math.round(entry.contentRect.width))
+  })
+  if (container.value) observer.observe(container.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+const H = 280
 const PAD = { top: 16, right: 20, bottom: 28, left: 44 }
 const DAY = 24 * 60 * 60 * 1000
 
@@ -39,7 +49,7 @@ function niceCeil(value: number): number {
 }
 
 const x = (time: number) =>
-  PAD.left + ((time - domain.value.start) / (domain.value.end - domain.value.start)) * (W - PAD.left - PAD.right)
+  PAD.left + ((time - domain.value.start) / (domain.value.end - domain.value.start)) * (width.value - PAD.left - PAD.right)
 const y = (value: number) => H - PAD.bottom - (value / domain.value.yMax) * (H - PAD.top - PAD.bottom)
 
 /** Step-after path: progress changes at discrete events and holds until the next one. */
@@ -89,7 +99,7 @@ const hovered = computed(() => (hover.value === null ? null : props.history[hove
 function onMove(event: MouseEvent) {
   const svg = event.currentTarget as SVGSVGElement
   const box = svg.getBoundingClientRect()
-  const px = ((event.clientX - box.left) / box.width) * W
+  const px = ((event.clientX - box.left) / box.width) * width.value
   let best = 0
   let bestDistance = Infinity
   props.history.forEach((point, index) => {
@@ -122,10 +132,12 @@ const unit = computed(() => (props.measure === 'tasks' ? 'задач' : 'очк�
       </span>
     </div>
 
-    <div class="relative">
+    <div ref="container" class="relative">
       <svg
-        :viewBox="`0 0 ${W} ${H}`"
-        class="block h-auto w-full overflow-visible"
+        :viewBox="`0 0 ${width} ${H}`"
+        class="block overflow-visible"
+        :width="width"
+        :height="H"
         role="img"
         :aria-label="`Сделано ${history.at(-1) ? done(history.at(-1)!) : 0} из ${history.at(-1) ? total(history.at(-1)!) : 0} ${unit}`"
         @mousemove="onMove"
@@ -136,7 +148,7 @@ const unit = computed(() => (props.measure === 'tasks' ? 'задач' : 'очк�
             v-for="tick in yTicks"
             :key="`y${tick}`"
             :x1="PAD.left"
-            :x2="W - PAD.right"
+            :x2="width - PAD.right"
             :y1="y(tick)"
             :y2="y(tick)"
             stroke="var(--color-border)"
@@ -222,8 +234,8 @@ const unit = computed(() => (props.measure === 'tasks' ? 'задач' : 'очк�
         v-if="hovered"
         class="pointer-events-none absolute top-2 z-10 min-w-40 rounded-lg border border-border bg-panel px-3 py-2 text-[12px] shadow-panel"
         :style="{
-          left: `${(x(new Date(hovered.at).getTime()) / W) * 100}%`,
-          transform: x(new Date(hovered.at).getTime()) > W * 0.6 ? 'translateX(calc(-100% - 12px))' : 'translateX(12px)',
+          left: `${(x(new Date(hovered.at).getTime()) / width) * 100}%`,
+          transform: x(new Date(hovered.at).getTime()) > width * 0.6 ? 'translateX(calc(-100% - 12px))' : 'translateX(12px)',
         }"
       >
         <p class="font-medium text-content">{{ shortDate(hovered.at) }}</p>

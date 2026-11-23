@@ -15,7 +15,6 @@ import ErrorState from '@/components/ErrorState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SkeletonRows from '@/components/SkeletonRows.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
-import { relativeTime } from '@/lib/format'
 import { projectLocation } from '@/lib/links'
 import {
   STATES,
@@ -24,6 +23,7 @@ import {
   forecast,
   isUrl,
   percent,
+  ruRelative,
   shortDate,
   summaryCounts,
   type Measure,
@@ -151,6 +151,16 @@ const filteredByStage = computed(() => {
       tasks: list,
     }))
 })
+/** Fully done stages start collapsed in the task list; a toggle flips a stage either way. */
+const toggledStages = ref(new Set<string>())
+const isCollapsed = (bucket: { key: string; tasks: BoardTask[] }) =>
+  bucket.tasks.every((task) => task.state === 'DONE') !== toggledStages.value.has(bucket.key)
+function toggleStage(key: string) {
+  const next = new Set(toggledStages.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  toggledStages.value = next
+}
 const openDepsCount = (task: BoardTask) => task.dependsOn.filter((key) => taskByKey.value.get(key)?.state !== 'DONE').length
 
 function filterByState(state: BoardState) {
@@ -240,7 +250,7 @@ function setGraphMode(mode: 'groups' | 'tasks') {
                 </span>
               </p>
             </div>
-            <p class="text-[12px] text-faint">обновлено {{ relativeTime(board.updatedAt) }}</p>
+            <p class="text-[12px] text-faint">обновлено {{ ruRelative(board.updatedAt) }}</p>
           </div>
 
           <BoardStackedBar :counts="summaryCounts(summary)" :total="summary.totalTasks" :height="12" class="mt-4" />
@@ -477,11 +487,20 @@ function setGraphMode(mode: 'groups' | 'tasks') {
           :key="bucket.key"
           class="overflow-hidden rounded-2xl border border-border bg-panel"
         >
-          <h2 class="flex items-center justify-between border-b border-border bg-elevated/40 px-4 py-2.5 text-[12.5px] font-semibold text-content">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 bg-elevated/40 px-4 py-2.5 text-left text-[12.5px] font-semibold text-content transition hover:bg-elevated/70"
+            :class="isCollapsed(bucket) ? '' : 'border-b border-border'"
+            :aria-expanded="!isCollapsed(bucket)"
+            @click="toggleStage(bucket.key)"
+          >
+            <AppIcon name="chevron" class="size-3 text-muted transition" :class="isCollapsed(bucket) ? '' : 'rotate-90'" />
             {{ bucket.title }}
-            <span class="font-normal text-muted tabular-nums">{{ bucket.tasks.length }}</span>
-          </h2>
-          <ul class="divide-y divide-border">
+            <span class="ml-auto font-normal text-muted tabular-nums">
+              {{ bucket.tasks.filter((task) => task.state === 'DONE').length }} / {{ bucket.tasks.length }} сделано
+            </span>
+          </button>
+          <ul v-if="!isCollapsed(bucket)" class="divide-y divide-border">
             <li v-for="task in bucket.tasks" :key="task.key">
               <button
                 type="button"

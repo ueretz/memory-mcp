@@ -217,3 +217,41 @@ export function reachable(start: string, next: (id: string) => string[]): Set<st
   }
   return seen
 }
+
+/**
+ * Drops edges implied by longer paths (a -> c when a -> b -> c exists), so a dependency graph
+ * shows each "waits on" once instead of a fan of redundant arrows.
+ */
+export function transitiveReduction(ids: string[], depsOf: (id: string) => string[]): Map<string, string[]> {
+  const reach = new Map<string, Set<string>>()
+  const upstream = (id: string): Set<string> => {
+    const known = reach.get(id)
+    if (known) return known
+    const set = new Set<string>()
+    reach.set(id, set)
+    depsOf(id).forEach((dep) => {
+      set.add(dep)
+      upstream(dep).forEach((further) => set.add(further))
+    })
+    return set
+  }
+  return new Map(
+    ids.map((id) => {
+      const deps = depsOf(id)
+      return [id, deps.filter((dep) => !deps.some((other) => other !== dep && upstream(other).has(dep)))]
+    }),
+  )
+}
+
+const RELATIVE = new Intl.RelativeTimeFormat('ru-RU', { numeric: 'auto' })
+
+/** "только что", "5 минут назад", "вчера", "3 дня назад". */
+export function ruRelative(iso: string, now = Date.now()): string {
+  const seconds = (new Date(iso).getTime() - now) / 1000
+  const abs = Math.abs(seconds)
+  if (abs < 45) return 'только что'
+  if (abs < 3600) return RELATIVE.format(Math.round(seconds / 60), 'minute')
+  if (abs < 86400) return RELATIVE.format(Math.round(seconds / 3600), 'hour')
+  if (abs < 86400 * 30) return RELATIVE.format(Math.round(seconds / 86400), 'day')
+  return shortDate(iso)
+}
