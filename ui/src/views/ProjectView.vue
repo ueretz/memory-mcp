@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 
 import { deleteProject, fetchEntries, fetchFolders, fetchProjectBoard, fetchSettings, fetchStats, fetchTasks } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
-import BoardProgressBar from '@/components/BoardProgressBar.vue'
 import CommonCard from '@/components/CommonCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -14,11 +13,9 @@ import PageHeader from '@/components/PageHeader.vue'
 import SkeletonRows from '@/components/SkeletonRows.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
-import { useTheme } from '@/composables/useTheme'
 import { dataVersion } from '@/lib/dataVersion'
 import { relativeTime } from '@/lib/format'
-import { boardHtmlHref, boardLocation, graphLocation } from '@/lib/links'
-import { BOARD_SANDBOX, withTheme } from '@/lib/reportTheme'
+import { boardLocation, graphLocation } from '@/lib/links'
 
 const props = defineProps<{ project: string }>()
 
@@ -29,8 +26,25 @@ const { data: board, error: boardError, reload: reloadBoard } = useAsyncData(
   () => fetchProjectBoard(project.value),
   [project],
 )
-const { isDark } = useTheme()
-const themedBoard = computed(() => (board.value ? withTheme(board.value.content, isDark.value) : ''))
+const boardPercent = computed(() =>
+  board.value && board.value.total > 0 ? Math.round((board.value.done / board.value.total) * 100) : 0,
+)
+function boardShare(value: number | null): number {
+  return board.value && board.value.total > 0 && value ? (value / board.value.total) * 100 : 0
+}
+const boardStats = computed(() => {
+  if (!board.value) {
+    return []
+  }
+  const { done, total, inProgress, unit } = board.value
+  const suffix = unit ? ` · ${unit}` : ''
+  return [
+    { label: `Total${suffix}`, value: total, dot: null },
+    { label: 'Done', value: done, dot: 'bg-agent-done' },
+    { label: 'In progress', value: inProgress ?? 0, dot: 'bg-agent-in-progress' },
+    { label: 'Remaining', value: Math.max(total - done - (inProgress ?? 0), 0), dot: 'bg-agent-todo' },
+  ]
+})
 
 const { data: tasks, loading: tasksLoading } = useAsyncData(() => fetchTasks(project.value), [project])
 
@@ -121,45 +135,45 @@ async function confirmDelete() {
     </PageHeader>
 
     <ErrorState v-if="boardError" :message="boardError" class="mb-9" @retry="reloadBoard" />
-    <section v-else-if="board" class="mb-9 overflow-hidden rounded-2xl border border-border bg-panel">
-      <div class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border px-5 py-4">
+    <RouterLink
+      v-else-if="board"
+      :to="boardLocation(project)"
+      class="group mb-9 flex flex-col gap-4 rounded-2xl border border-border bg-panel p-5 transition duration-200 hover:border-accent/40 hover:shadow-panel"
+    >
+      <div class="flex items-start justify-between gap-4">
         <div class="flex min-w-0 flex-col gap-0.5">
           <h2 class="flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">
             <AppIcon name="chart" class="size-4 text-faint" />
             Board
           </h2>
           <p class="truncate text-[12px] text-faint">
-            <template v-if="board.description">{{ board.description }} · </template>updated
-            {{ relativeTime(board.updatedAt) }}
+            <template v-if="board.stage">{{ board.stage }} · </template>updated {{ relativeTime(board.updatedAt) }}
           </p>
         </div>
-        <BoardProgressBar :progress="board" class="min-w-[14rem] flex-1" />
-        <div class="flex shrink-0 items-center gap-2">
-          <a
-            :href="boardHtmlHref(project)"
-            title="Download the board as a standalone .html file"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-content transition hover:border-accent/40 hover:text-accent"
-          >
-            <AppIcon name="download" class="size-3.5" />
-            HTML
-          </a>
-          <RouterLink
-            :to="boardLocation(project)"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-content transition hover:border-accent/40 hover:text-accent"
-          >
-            <AppIcon name="fit" class="size-3.5" />
-            Full screen
-          </RouterLink>
+        <span class="inline-flex shrink-0 items-center gap-1 text-[12.5px] text-muted transition group-hover:text-accent">
+          Open board
+          <AppIcon name="chevron" class="size-3.5 transition group-hover:translate-x-0.5" />
+        </span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div v-for="stat in boardStats" :key="stat.label" class="rounded-xl bg-elevated/60 px-3.5 py-3">
+          <p class="text-2xl font-semibold tracking-tight text-content tabular-nums">{{ stat.value }}</p>
+          <p class="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
+            <span v-if="stat.dot" class="size-2 rounded-full" :class="stat.dot" />
+            {{ stat.label }}
+          </p>
         </div>
       </div>
-      <iframe
-        :srcdoc="themedBoard"
-        :sandbox="BOARD_SANDBOX"
-        class="block h-[75vh] w-full border-0"
-        :class="isDark ? 'bg-[#0d0d12]' : 'bg-white'"
-        title="Project board"
-      />
-    </section>
+
+      <div class="flex items-center gap-3">
+        <div class="flex h-2 flex-1 overflow-hidden rounded-full bg-elevated">
+          <div class="bg-agent-done" :style="{ width: `${boardShare(board.done)}%` }" />
+          <div class="bg-agent-in-progress" :style="{ width: `${boardShare(board.inProgress)}%` }" />
+        </div>
+        <span class="shrink-0 text-[13px] font-semibold text-content tabular-nums">{{ boardPercent }}%</span>
+      </div>
+    </RouterLink>
 
     <section class="mb-9">
       <h2 class="mb-3 flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">

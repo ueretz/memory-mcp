@@ -33,7 +33,9 @@ whenever the user asks.
 
 ## The numbers must match the HTML
 
-`done`, `total`, `inProgress` are what the project card shows. Compute them from the same data the
+`done`, `total`, `inProgress` are what the project page shows (total / done / in progress /
+remaining). Count **tasks** by default - that's what the user reads there; use another unit (story
+points, size units) only when the user asks for it. Compute them from the same data the
 HTML renders, in the same unit, and pass them in the same call. `unit` is a short label for that
 unit (`tasks`, `pts`, `ед.`); `stage` is a short status (`Stage 1 of 6`, `Cutover`).
 `description` is one line on what the board tracks.
