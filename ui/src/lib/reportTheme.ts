@@ -11,11 +11,32 @@
  */
 export function withTheme(html: string, dark: boolean): string {
   const theme = dark ? 'dark' : 'light'
-  return html.replace(/<html([^>]*)>/i, (_fullMatch, attrs: string) =>
+  const stamped = html.replace(/<html([^>]*)>/i, (_fullMatch, attrs: string) =>
     /data-theme="[^"]*"/.test(attrs)
       ? `<html${attrs.replace(/data-theme="[^"]*"/, `data-theme="${theme}"`)}>`
       : `<html${attrs} data-theme="${theme}">`,
   )
+  return forceColorScheme(stamped, theme)
+}
+
+/** Always true / always false media features, standing in for a resolved prefers-color-scheme. */
+const MEDIA_TRUE = '(min-width: 0px)'
+const MEDIA_FALSE = '(max-width: 0px) and (min-width: 1px)'
+
+/**
+ * A page inside the iframe sees the OS theme through `prefers-color-scheme`, not the dashboard's
+ * toggle, and many pages (the Lumo board among them) theme only through that media query. Resolve
+ * every `(prefers-color-scheme: dark|light)` - in CSS and in `matchMedia(...)` strings alike - to
+ * an always-true or always-false feature for the dashboard's current theme, and pin the root
+ * `color-scheme` so form controls and scrollbars follow too. Pages that use `data-theme` are
+ * unaffected beyond that.
+ */
+function forceColorScheme(html: string, theme: 'dark' | 'light'): string {
+  const resolved = html.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_match, scheme: string) =>
+    scheme.toLowerCase() === theme ? MEDIA_TRUE : MEDIA_FALSE,
+  )
+  const pin = `<style>:root{color-scheme:${theme} !important}</style>`
+  return /<\/head>/i.test(resolved) ? resolved.replace(/<\/head>/i, `${pin}</head>`) : pin + resolved
 }
 
 /**
