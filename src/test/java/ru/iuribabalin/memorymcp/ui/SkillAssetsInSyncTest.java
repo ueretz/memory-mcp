@@ -27,6 +27,7 @@ class SkillAssetsInSyncTest {
             "SKILL.md", "memory-mcp/SKILL.md",
             "agent-task-board/SKILL.md", "agent-task-board/SKILL.md",
             "agent-task-report/SKILL.md", "agent-task-report/SKILL.md",
+            "project-board/SKILL.md", "project-board/SKILL.md",
             "agent-task-report/assets/agent_task_report_template.html",
             "agent-task-report/assets/agent_task_report_template.html");
 

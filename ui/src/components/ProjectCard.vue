@@ -3,6 +3,7 @@ import type { ProjectSummary } from '@/api/types'
 import { projectLocation } from '@/lib/links'
 
 import AppIcon from './AppIcon.vue'
+import BoardProgressBar from './BoardProgressBar.vue'
 import ConstellationField from './ConstellationField.vue'
 
 defineProps<{ project: ProjectSummary }>()
@@ -29,6 +30,8 @@ defineProps<{ project: ProjectSummary }>()
       <h3 class="truncate text-[14.5px] font-semibold tracking-tight text-content">
         {{ project.projectScope }}
       </h3>
+
+      <BoardProgressBar v-if="project.board" :progress="project.board" compact class="mt-1" />
 
       <div class="mt-auto flex items-center gap-4 pt-2.5 text-[12px] text-muted">
         <span class="inline-flex items-center gap-1.5">

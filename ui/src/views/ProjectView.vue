@@ -2,32 +2,35 @@
 import { computed, ref, toRef } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { deleteProject, fetchEntries, fetchFolders, fetchSettings, fetchStats, fetchTasks } from '@/api/client'
-import { MEMORY_TYPES, type MemoryType } from '@/api/types'
+import { deleteProject, fetchEntries, fetchFolders, fetchProjectBoard, fetchSettings, fetchStats, fetchTasks } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import BoardProgressBar from '@/components/BoardProgressBar.vue'
+import CommonCard from '@/components/CommonCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import EntryCard from '@/components/EntryCard.vue'
 import ErrorState from '@/components/ErrorState.vue'
 import FolderCard from '@/components/FolderCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import SkeletonRows from '@/components/SkeletonRows.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
+import { useTheme } from '@/composables/useTheme'
 import { dataVersion } from '@/lib/dataVersion'
-import { graphLocation } from '@/lib/links'
+import { relativeTime } from '@/lib/format'
+import { boardHtmlHref, boardLocation, graphLocation } from '@/lib/links'
+import { BOARD_SANDBOX, withTheme } from '@/lib/reportTheme'
 
 const props = defineProps<{ project: string }>()
 
 const project = toRef(props, 'project')
-const typeFilter = ref<MemoryType | null>(null)
+const { data: common } = useAsyncData(() => fetchEntries(project.value, null), [project])
 
-const {
-  data: common,
-  error: entriesError,
-  loading: entriesLoading,
-  reload: reloadEntries,
-} = useAsyncData(() => fetchEntries(project.value, null), [project])
+const { data: board, error: boardError, reload: reloadBoard } = useAsyncData(
+  () => fetchProjectBoard(project.value),
+  [project],
+)
+const { isDark } = useTheme()
+const themedBoard = computed(() => (board.value ? withTheme(board.value.content, isDark.value) : ''))
 
 const { data: tasks, loading: tasksLoading } = useAsyncData(() => fetchTasks(project.value), [project])
 
@@ -36,10 +39,6 @@ const { data: stats, loading: statsLoading } = useAsyncData(() => fetchStats(pro
 const { data: folders } = useAsyncData(() => fetchFolders(project.value, null, null), [project])
 
 const { data: settings } = useAsyncData(fetchSettings, [dataVersion])
-
-const visibleEntries = computed(() =>
-  (common.value ?? []).filter((entry) => !typeFilter.value || entry.type === typeFilter.value),
-)
 
 const pipelinesEnabled = computed(
   () => settings.value?.some((s) => s.key === 'feature.pipelines.enabled' && s.value === 'true') ?? false,
@@ -61,6 +60,9 @@ const deleteMessage = computed(() => {
   const parts: string[] = []
   if (tasks.value?.length) {
     parts.push(`${tasks.value.length} ${tasks.value.length === 1 ? 'task' : 'tasks'}`)
+  }
+  if (board.value) {
+    parts.push('the board')
   }
   if (common.value?.length) {
     parts.push(`${common.value.length} common ${common.value.length === 1 ? 'entry' : 'entries'}`)
@@ -89,7 +91,7 @@ async function confirmDelete() {
     <PageHeader
       eyebrow="Project"
       :title="project"
-      subtitle="Common memory lives here; task-scoped notes are grouped below."
+      subtitle="The board, folders and common memory live here; task-scoped notes are grouped below."
     >
       <template #actions>
         <button
@@ -118,69 +120,58 @@ async function confirmDelete() {
       </template>
     </PageHeader>
 
-    <section v-if="folders?.length" class="mb-9">
+    <ErrorState v-if="boardError" :message="boardError" class="mb-9" @retry="reloadBoard" />
+    <section v-else-if="board" class="mb-9 overflow-hidden rounded-2xl border border-border bg-panel">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-border px-5 py-4">
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <h2 class="flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">
+            <AppIcon name="chart" class="size-4 text-faint" />
+            Board
+          </h2>
+          <p class="truncate text-[12px] text-faint">
+            <template v-if="board.description">{{ board.description }} · </template>updated
+            {{ relativeTime(board.updatedAt) }}
+          </p>
+        </div>
+        <BoardProgressBar :progress="board" class="min-w-[14rem] flex-1" />
+        <div class="flex shrink-0 items-center gap-2">
+          <a
+            :href="boardHtmlHref(project)"
+            title="Download the board as a standalone .html file"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-content transition hover:border-accent/40 hover:text-accent"
+          >
+            <AppIcon name="download" class="size-3.5" />
+            HTML
+          </a>
+          <RouterLink
+            :to="boardLocation(project)"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-[12.5px] text-content transition hover:border-accent/40 hover:text-accent"
+          >
+            <AppIcon name="fit" class="size-3.5" />
+            Full screen
+          </RouterLink>
+        </div>
+      </div>
+      <iframe
+        :srcdoc="themedBoard"
+        :sandbox="BOARD_SANDBOX"
+        class="block h-[75vh] w-full border-0"
+        :class="isDark ? 'bg-[#0d0d12]' : 'bg-white'"
+        title="Project board"
+      />
+    </section>
+
+    <section class="mb-9">
       <h2 class="mb-3 flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">
         <AppIcon name="folder" class="size-4 text-faint" />
         Folders
         <span class="rounded-full bg-elevated px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
-          {{ folders.length }}
+          {{ (folders?.length ?? 0) + 1 }}
         </span>
       </h2>
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CommonCard :project-scope="project" :count="common?.length ?? null" />
         <FolderCard v-for="folder in folders" :key="folder.name" :folder="folder" :project-scope="project" />
-      </div>
-    </section>
-
-    <section class="mb-9">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 class="flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">
-          <AppIcon name="document" class="size-4 text-faint" />
-          Common
-          <span class="rounded-full bg-elevated px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
-            {{ visibleEntries.length }}
-          </span>
-        </h2>
-
-        <div class="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            class="rounded-full px-2.5 py-1 text-[11.5px] font-medium transition"
-            :class="
-              typeFilter === null
-                ? 'bg-accent-soft text-accent'
-                : 'text-muted hover:bg-elevated hover:text-content'
-            "
-            @click="typeFilter = null"
-          >
-            All
-          </button>
-          <button
-            v-for="type in MEMORY_TYPES"
-            :key="type"
-            type="button"
-            class="rounded-full px-2.5 py-1 text-[11.5px] font-medium transition"
-            :class="
-              typeFilter === type
-                ? 'bg-accent-soft text-accent'
-                : 'text-muted hover:bg-elevated hover:text-content'
-            "
-            @click="typeFilter = type"
-          >
-            {{ type }}
-          </button>
-        </div>
-      </div>
-
-      <ErrorState v-if="entriesError" :message="entriesError" @retry="reloadEntries" />
-      <SkeletonRows v-else-if="entriesLoading" :rows="3" />
-      <EmptyState
-        v-else-if="visibleEntries.length === 0"
-        icon="document"
-        :title="typeFilter ? `No ${typeFilter} entries` : 'No common entries yet'"
-        hint="Anything Claude saves without a task scope shows up in this list."
-      />
-      <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <EntryCard v-for="entry in visibleEntries" :key="entry.name" :entry="entry" />
       </div>
     </section>
 

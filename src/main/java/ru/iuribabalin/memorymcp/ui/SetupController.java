@@ -24,7 +24,7 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Each entry in {@link #SKILLS} is one downloadable Claude Code skill. {@code memory-mcp} is a
- * single file, downloaded as-is; the other two have an {@code assets/} subfolder, so they're
+ * single file, downloaded as-is (so is project-board); the other two have an {@code assets/} subfolder, so they're
  * zipped with the skill's own directory name as the top-level entry - unzip and drop straight
  * into {@code ~/.claude/skills/}.
  */
@@ -47,7 +47,11 @@ public class SetupController {
                     "agent-task-report",
                     "Builds and saves dashboard-styled HTML reports (used by agent-task-board, or standalone).",
                     List.of("skill/agent-task-report/SKILL.md",
-                            "skill/agent-task-report/assets/agent_task_report_template.html"))
+                            "skill/agent-task-report/assets/agent_task_report_template.html")),
+            new SkillDefinition("project-board",
+                    "project-board",
+                    "Builds a project's live HTML board (tasks, progress, stages) and saves it with project_board_save.",
+                    List.of("skill/project-board/SKILL.md"))
     );
 
     @GetMapping("/api/setup")

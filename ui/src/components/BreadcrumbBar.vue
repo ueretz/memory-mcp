@@ -44,6 +44,9 @@ const crumbs = computed<Crumb[]>(() => {
   if (name) {
     items.push({ label: name })
   }
+  if (route.name === 'project-common') {
+    items.push({ label: 'Common' })
+  }
   if (route.name === 'project-graph' || route.name === 'task-graph') {
     items.push({ label: 'Graph' })
   }

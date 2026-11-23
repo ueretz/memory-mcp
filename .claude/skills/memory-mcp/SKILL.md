@@ -143,6 +143,14 @@ and **no** `taskKey` up to date - these describe durable facts about the product
 conventions, key decisions) and persist across all tasks, similar to a living README. Update
 these when you learn something that will matter beyond the current task.
 
+## Project board - one live dashboard per project
+
+When a project has a lot of tracked work (a roadmap, stages, dozens of changes or tasks), it gets a
+**board**: one self-contained HTML dashboard shown at the top of the project page, with its
+progress on the project's card in the project list. It is not a memory entry - don't save it as a
+`REPORT`. Build and save it with the `project-board` skill (`project_board_save`); read the
+current one with `project_board_get` before updating it.
+
 ## Code locations - don't grep the filesystem, check the index first
 
 Run `location_scan(projectScope, rootPath)` once per project (pass the project's real absolute
@@ -176,6 +184,9 @@ specific classes, you can also save/update a single location directly via
   `folder` to file the entry under an existing folder (see "Folders" above) - omit to save it at
   the root of its project/task scope. Pass `createdBy` every time, resolved as described above.
 - `memory_get(name)` - full content of one entry, plus what it links to/from.
+- `project_board_save(projectScope, content, done, total, inProgress?, unit?, stage?, description?, createdBy?)` -
+  create or replace the project's board (HTML + progress numbers, always together).
+  `project_board_get(projectScope)` / `project_board_delete(projectScope)` - read / remove it.
 - `memory_list(type?, projectScope?, taskKey?, folder?, limit?, offset?)` - cheap index (no
   content). With `projectScope` and no `taskKey`, lists the project's common entries. With both,
   lists that task's entries. Omitting `folder` lists only that scope's root - entries filed into

@@ -24,6 +24,19 @@ export const router = createRouter({
       props: true,
     },
     {
+      path: '/p/:project/common',
+      name: 'project-common',
+      component: () => import('@/views/CommonView.vue'),
+      props: true,
+    },
+    {
+      path: '/p/:project/board',
+      name: 'project-board',
+      component: () => import('@/views/BoardView.vue'),
+      props: true,
+      meta: { bare: true },
+    },
+    {
       path: '/p/:project/graph',
       name: 'project-graph',
       component: () => import('@/views/GraphView.vue'),

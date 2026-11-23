@@ -17,6 +17,8 @@ import ru.iuribabalin.memorymcp.service.PipelineRunStepNotFoundException;
 import ru.iuribabalin.memorymcp.service.PipelineRunUnknownOutputException;
 import ru.iuribabalin.memorymcp.service.PipelineSlugTakenException;
 import ru.iuribabalin.memorymcp.service.PipelineUnsupportedFormatVersionException;
+import ru.iuribabalin.memorymcp.service.ProjectBoardInvalidException;
+import ru.iuribabalin.memorymcp.service.ProjectBoardNotFoundException;
 import ru.iuribabalin.memorymcp.service.SpecEntryScopeMismatchException;
 import ru.iuribabalin.memorymcp.service.TaskNotFoundException;
 import ru.iuribabalin.memorymcp.service.UnsupportedExportException;
@@ -29,6 +31,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MemoryNotFoundException.class)
     public ResponseEntity<Map<String, String>> handleNotFound(MemoryNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ProjectBoardNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleProjectBoardNotFound(ProjectBoardNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ProjectBoardInvalidException.class)
+    public ResponseEntity<Map<String, String>> handleProjectBoardInvalid(ProjectBoardInvalidException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", ex.getMessage()));
     }
 
     @ExceptionHandler(TaskNotFoundException.class)

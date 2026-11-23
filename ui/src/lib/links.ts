@@ -44,6 +44,20 @@ export function graphLocation(projectScope: string, taskKey?: string | null): Ro
     : { name: 'project-graph', params: { project: projectScope } }
 }
 
+/** The project's common (task-less, root-level) entries, on a page of their own. */
+export function commonLocation(projectScope: string): RouteLocationRaw {
+  return { name: 'project-common', params: { project: projectScope } }
+}
+
+/** The project's board, full screen. */
+export function boardLocation(projectScope: string): RouteLocationRaw {
+  return { name: 'project-board', params: { project: projectScope } }
+}
+
+export function boardHtmlHref(projectScope: string): string {
+  return `/api/projects/${encodeURIComponent(projectScope)}/board/html`
+}
+
 export function folderLocation(projectScope: string, name: string): RouteLocationRaw {
   return { name: 'folder', params: { project: projectScope, folder: name } }
 }

@@ -22,6 +22,8 @@ public interface MemoryNodeRepository extends JpaRepository<MemoryNode, Long> {
             select project_scope from memory_nodes where project_scope is not null
             union
             select project_scope from tasks
+            union
+            select project_scope from project_boards
             """, nativeQuery = true)
     List<String> findAllProjectScopes();
 

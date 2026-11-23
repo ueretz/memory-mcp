@@ -37,10 +37,30 @@ export interface AgentTaskSummary {
   dependsOnId: number | null
 }
 
+/** A project board's progress numbers, without its HTML. */
+export interface BoardProgress {
+  done: number
+  total: number
+  inProgress: number | null
+  unit: string | null
+  stage: string | null
+  description: string | null
+  updatedAt: string
+}
+
 export interface ProjectSummary {
   projectScope: string
   commonEntryCount: number
   taskCount: number
+  /** null when the project has no board. */
+  board: BoardProgress | null
+}
+
+export interface ProjectBoardDetail extends BoardProgress {
+  projectScope: string
+  content: string
+  createdBy: string | null
+  createdAt: string
 }
 
 export interface TaskSummary {
