@@ -24,7 +24,10 @@ const route = useRoute()
       <div class="lg:pl-64">
         <AppHeader @toggle-sidebar="sidebarOpen = !sidebarOpen" @open-search="searchOpen = true" />
 
-        <main class="mx-auto w-full max-w-5xl px-4 pt-8 pb-24 sm:px-6 lg:px-10">
+        <main
+          class="mx-auto w-full px-4 pt-8 pb-24 sm:px-6 lg:px-10"
+          :class="route.meta.wide ? 'max-w-[1600px]' : 'max-w-5xl'"
+        >
           <RouterView v-slot="{ Component, route: current }">
             <Transition
               mode="out-in"

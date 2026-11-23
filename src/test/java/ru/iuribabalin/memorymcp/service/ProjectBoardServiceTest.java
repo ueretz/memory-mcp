@@ -4,10 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
-import ru.iuribabalin.memorymcp.dto.BoardProgress;
-import ru.iuribabalin.memorymcp.dto.ProjectBoardDetail;
+import ru.iuribabalin.memorymcp.board.BoardDocument;
+import ru.iuribabalin.memorymcp.board.BoardDocument.Status;
+import ru.iuribabalin.memorymcp.board.BoardSummary;
+import ru.iuribabalin.memorymcp.board.BoardView;
 import ru.iuribabalin.memorymcp.dto.ProjectSummary;
-import ru.iuribabalin.memorymcp.dto.SaveProjectBoardRequest;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,70 +21,118 @@ class ProjectBoardServiceTest {
 
     private static final String SCOPE = "board-svc-test-project";
 
+    private static final String BOARD = """
+            {"stages":[{"key":"s0","title":"Platform"}],
+             "groups":[{"key":"core","title":"Core","stage":"s0"}],
+             "tasks":[{"key":"a","title":"A","group":"core","size":"L","status":"DONE"},
+                      {"key":"b","title":"B","group":"core","status":"TODO","dependsOn":["a"]},
+                      {"key":"c","title":"C","group":"core","status":"TODO","dependsOn":["b"]}]}
+            """;
+
     @Autowired
     private ProjectBoardService boardService;
 
     @Autowired
     private ProjectService projectService;
 
-    private static SaveProjectBoardRequest request(String content, Integer done, Integer total, Integer inProgress, String stage) {
-        return new SaveProjectBoardRequest(SCOPE, "desc", content, done, total, inProgress, "pts", stage, "Tester <t@example.com>");
+    private BoardView create() {
+        return boardService.set(SCOPE, "Migration", "desc", boardService.parseDocument(BOARD), "Tester <t@example.com>");
+    }
+
+    private static BoardView.TaskView task(BoardView view, String key) {
+        return view.tasks().stream().filter(t -> t.key().equals(key)).findFirst().orElseThrow();
     }
 
     @Test
-    void saveCreatesThenReplacesTheWholeBoard() {
-        ProjectBoardDetail first = boardService.save(request("<html>v1</html>", 3, 10, 2, "Stage 1"));
-        ProjectBoardDetail second = boardService.save(request("<html>v2</html>", 5, 10, null, null));
+    void setStoresTheStructureStampsDoneAtAndRecordsHistory() {
+        BoardView view = create();
 
-        ProjectBoardDetail stored = boardService.get(SCOPE);
-        assertThat(stored.content()).isEqualTo("<html>v2</html>");
-        assertThat(stored.done()).isEqualTo(5);
-        assertThat(stored.inProgress()).isNull();
-        assertThat(stored.stage()).isNull();
-        assertThat(stored.createdAt()).isEqualTo(first.createdAt());
-        assertThat(second.updatedAt()).isAfterOrEqualTo(first.updatedAt());
+        assertThat(view.title()).isEqualTo("Migration");
+        assertThat(task(view, "a").doneAt()).isNotNull();
+        assertThat(task(view, "b").state()).isEqualTo(BoardView.State.READY);
+        assertThat(task(view, "c").state()).isEqualTo(BoardView.State.BLOCKED);
+        assertThat(view.summary().donePoints()).isEqualTo(4);
+        assertThat(view.summary().totalPoints()).isEqualTo(6);
+        assertThat(view.history()).hasSize(1);
+        assertThat(view.history().getFirst().doneTasks()).isEqualTo(1);
     }
 
     @Test
-    void rejectsProgressThatDoesNotAddUp() {
-        assertThatThrownBy(() -> boardService.save(request("<html/>", 8, 10, 3, null)))
-                .isInstanceOf(ProjectBoardInvalidException.class).hasMessageContaining("exceeds total");
-        assertThatThrownBy(() -> boardService.save(request("<html/>", -1, 10, null, null)))
-                .isInstanceOf(ProjectBoardInvalidException.class);
-        assertThatThrownBy(() -> boardService.save(request("<html/>", null, 10, null, null)))
-                .isInstanceOf(ProjectBoardInvalidException.class);
-        assertThatThrownBy(() -> boardService.save(request("  ", 1, 10, null, null)))
-                .isInstanceOf(ProjectBoardInvalidException.class);
+    void updatingATaskUnblocksItsDependentsAndKeepsHistory() {
+        BoardView created = create();
+
+        BoardView view = boardService.updateTask(SCOPE, "b", Status.DONE, "merged !7", null);
+
+        assertThat(task(view, "b").doneAt()).isNotNull();
+        assertThat(task(view, "b").note()).isEqualTo("merged !7");
+        assertThat(task(view, "c").state()).isEqualTo(BoardView.State.READY);
+        assertThat(task(view, "a").doneAt()).isEqualTo(task(created, "a").doneAt());
+        assertThat(view.history()).hasSize(2);
+        assertThat(view.history().getLast().note()).isEqualTo("b");
+
+        BoardView reopened = boardService.updateTask(SCOPE, "b", Status.IN_PROGRESS, null, null);
+        assertThat(task(reopened, "b").doneAt()).isNull();
+        assertThat(task(reopened, "c").state()).isEqualTo(BoardView.State.BLOCKED);
     }
 
     @Test
-    void getAndDeleteOfAMissingBoard() {
+    void upsertAddsAndReplacesTasksByKey() {
+        create();
+
+        BoardView view = boardService.upsertTasks(SCOPE, boardService.parseTasks("""
+                [{"key":"c","title":"C renamed","group":"core","status":"WAITING","dependsOn":["b"]},
+                 {"key":"d","title":"D","group":"core","dependsOn":["core"]}]
+                """), null);
+
+        assertThat(view.tasks()).extracting(BoardView.TaskView::key).containsExactly("a", "b", "c", "d");
+        assertThat(task(view, "c").title()).isEqualTo("C renamed");
+        assertThat(task(view, "c").state()).isEqualTo(BoardView.State.WAITING);
+        assertThat(task(view, "d").status()).isEqualTo(Status.TODO);
+        assertThat(task(view, "d").dependsOn()).containsExactly("a", "b", "c");
+    }
+
+    @Test
+    void invalidInputIsRejectedWithoutTouchingTheBoard() {
+        create();
+
+        assertThatThrownBy(() -> boardService.upsertTasks(SCOPE, boardService.parseTasks("""
+                [{"key":"a","title":"A","group":"core","status":"TODO","dependsOn":["c"]}]
+                """), null)).isInstanceOf(ProjectBoardInvalidException.class).hasMessageContaining("cycle");
+        assertThatThrownBy(() -> boardService.parseTasks("{not json")).isInstanceOf(ProjectBoardInvalidException.class);
+        assertThatThrownBy(() -> boardService.updateTask(SCOPE, "ghost", Status.DONE, null, null))
+                .isInstanceOf(ProjectBoardInvalidException.class);
+
+        assertThat(task(boardService.get(SCOPE), "a").state()).isEqualTo(BoardView.State.DONE);
+    }
+
+    @Test
+    void missingBoard() {
         assertThatThrownBy(() -> boardService.get(SCOPE)).isInstanceOf(ProjectBoardNotFoundException.class);
         assertThat(boardService.delete(SCOPE)).isFalse();
     }
 
     @Test
-    void aProjectWithOnlyABoardIsListedWithItsProgress() {
-        boardService.save(request("<html/>", 4, 10, 1, "Stage 2"));
+    void aProjectWithOnlyABoardIsListedWithItsSummaryAndDeletedWithIt() {
+        create();
 
         ProjectSummary summary = projectService.list().stream()
                 .filter(p -> p.projectScope().equals(SCOPE)).findFirst().orElseThrow();
+        BoardSummary board = summary.board();
+        assertThat(board.totalTasks()).isEqualTo(3);
+        assertThat(board.doneTasks()).isEqualTo(1);
+        assertThat(board.readyTasks()).isEqualTo(1);
+        assertThat(board.currentStage()).isEqualTo("Platform");
 
-        BoardProgress board = summary.board();
-        assertThat(board).isNotNull();
-        assertThat(board.done()).isEqualTo(4);
-        assertThat(board.total()).isEqualTo(10);
-        assertThat(board.inProgress()).isEqualTo(1);
-        assertThat(board.unit()).isEqualTo("pts");
-        assertThat(board.stage()).isEqualTo("Stage 2");
+        projectService.delete(SCOPE);
+        assertThat(boardService.delete(SCOPE)).isFalse();
     }
 
     @Test
-    void deletingTheProjectDeletesItsBoard() {
-        boardService.save(request("<html/>", 1, 2, null, null));
-
-        projectService.delete(SCOPE);
-
-        assertThat(boardService.find(SCOPE)).isEmpty();
+    void setKeepsHistoryAcrossReplacements() {
+        create();
+        BoardView view = boardService.set(SCOPE, null, null, new BoardDocument(null, null, List.of(), null), null);
+        assertThat(view.title()).isEqualTo("Migration");
+        assertThat(view.history()).hasSize(2);
+        assertThat(view.history().getLast().totalTasks()).isZero();
     }
 }

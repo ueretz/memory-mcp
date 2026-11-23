@@ -143,13 +143,13 @@ and **no** `taskKey` up to date - these describe durable facts about the product
 conventions, key decisions) and persist across all tasks, similar to a living README. Update
 these when you learn something that will matter beyond the current task.
 
-## Project board - one live dashboard per project
+## Project board - one live board per project
 
 When a project has a lot of tracked work (a roadmap, stages, dozens of changes or tasks), it gets a
-**board**: one self-contained HTML dashboard shown at the top of the project page, with its
-progress on the project's card in the project list. It is not a memory entry - don't save it as a
-`REPORT`. Build and save it with the `project-board` skill (`project_board_save`); read the
-current one with `project_board_get` before updating it.
+**board**: platform UI on the project page (progress, what to do now, stages, dependency graph) that
+you fill with data - stages, groups, tasks with statuses and dependencies - never HTML, never a
+`REPORT`. Create and maintain it with the `project-board` skill; update task statuses with
+`project_board_task_update` as work happens.
 
 ## Code locations - don't grep the filesystem, check the index first
 
@@ -184,9 +184,10 @@ specific classes, you can also save/update a single location directly via
   `folder` to file the entry under an existing folder (see "Folders" above) - omit to save it at
   the root of its project/task scope. Pass `createdBy` every time, resolved as described above.
 - `memory_get(name)` - full content of one entry, plus what it links to/from.
-- `project_board_save(projectScope, content, done, total, inProgress?, unit?, stage?, description?, createdBy?)` -
-  create or replace the project's board (HTML + progress numbers, always together).
-  `project_board_get(projectScope)` / `project_board_delete(projectScope)` - read / remove it.
+- `project_board_set(projectScope, title, board, description?, createdBy?)` - create or replace the
+  project's board structure (JSON `{stages, groups, tasks}`); `project_board_task_update(projectScope,
+  taskKey, status?, note?, link?)` - everyday status change; `project_board_tasks_upsert(projectScope,
+  tasks, note?)` - add/replace tasks; `project_board_get` / `project_board_delete`.
 - `memory_list(type?, projectScope?, taskKey?, folder?, limit?, offset?)` - cheap index (no
   content). With `projectScope` and no `taskKey`, lists the project's common entries. With both,
   lists that task's entries. Omitting `folder` lists only that scope's root - entries filed into

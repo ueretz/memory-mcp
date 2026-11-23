@@ -31,7 +31,7 @@ defineProps<{ project: ProjectSummary }>()
         {{ project.projectScope }}
       </h3>
 
-      <BoardProgressBar v-if="project.board" :progress="project.board" compact class="mt-1" />
+      <BoardProgressBar v-if="project.board" :summary="project.board" class="mt-1" />
 
       <div class="mt-auto flex items-center gap-4 pt-2.5 text-[12px] text-muted">
         <span class="inline-flex items-center gap-1.5">

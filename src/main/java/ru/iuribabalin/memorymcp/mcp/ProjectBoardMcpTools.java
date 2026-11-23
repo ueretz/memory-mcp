@@ -3,16 +3,28 @@ package ru.iuribabalin.memorymcp.mcp;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
-import ru.iuribabalin.memorymcp.dto.ProjectBoardDetail;
-import ru.iuribabalin.memorymcp.dto.SaveProjectBoardRequest;
+import ru.iuribabalin.memorymcp.board.BoardDocument;
+import ru.iuribabalin.memorymcp.board.BoardSummary;
+import ru.iuribabalin.memorymcp.board.BoardView;
 import ru.iuribabalin.memorymcp.entity.UsageEvent;
 import ru.iuribabalin.memorymcp.service.ProjectBoardService;
 import ru.iuribabalin.memorymcp.service.UsageEventRecorder;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Component
 public class ProjectBoardMcpTools {
+
+    private static final String BOARD_SHAPE = "JSON object {stages, groups, tasks, history?}. "
+            + "stages: ordered [{key, title, description?}] - phases of the work. "
+            + "groups: [{key, title, description?, stage?}] - workstreams/blocks/modules, optionally pinned to a stage. "
+            + "tasks: [{key, title, description?, group?, stage? (defaults to the group's), size? (S|M|L|XL = 1/2/4/8 points, default S), "
+            + "status (TODO|IN_PROGRESS|WAITING|DONE; WAITING = needs a decision from the user), dependsOn? [task keys or group keys - "
+            + "a group key means that group's tasks of the same or an earlier stage], link? (MR/issue URL or ref), note?, doneAt? (ISO instant)}]. "
+            + "Never set READY/BLOCKED - the dashboard derives them from dependencies. "
+            + "history? [{at, doneTasks, totalTasks, donePoints, totalPoints, note?}] only to import a past; normally omit it - "
+            + "the server records a point on every change.";
 
     private final ProjectBoardService boardService;
     private final UsageEventRecorder usageEventRecorder;
@@ -22,36 +34,60 @@ public class ProjectBoardMcpTools {
         this.usageEventRecorder = usageEventRecorder;
     }
 
-    @McpTool(name = "project_board_save",
-            description = "Create or replace the project's board - one self-contained HTML dashboard per project " +
-                    "(tasks, progress, stages), shown at the top of the project page, plus the progress numbers " +
-                    "shown on the project's card in the project list. Use it when a project has a lot of tracked " +
-                    "work (a roadmap, stages, dozens of changes) - see the project-board skill. Every call replaces " +
-                    "the whole board: HTML and numbers together, so pass the current numbers each time and keep " +
-                    "them equal to what the HTML shows. Not a memory entry: it doesn't appear in memory_list/search.")
-    public ProjectBoardDetail projectBoardSave(
+    @McpTool(name = "project_board_set",
+            description = "Create or replace the project's board: stages, groups (workstreams) and tasks with statuses and " +
+                    "dependencies. The dashboard renders it itself (progress, what can start now, dependency graph, " +
+                    "burn-up) on the project page - you supply data, never HTML. Use it when a project has a lot of " +
+                    "tracked work (see the project-board skill). Replaces the whole structure; history and doneAt of " +
+                    "tasks already DONE are kept. For everyday status changes use project_board_task_update instead.")
+    public Map<String, Object> projectBoardSet(
             @McpToolParam(description = "Project this board belongs to, auto-derived from the git repo name", required = true) String projectScope,
-            @McpToolParam(description = "A full self-contained HTML document (inline CSS/JS, no external resources). Rendered in a " +
-                    "sandboxed iframe with data-theme=\"dark\"/\"light\" stamped on <html>", required = true) String content,
-            @McpToolParam(description = "Work units done", required = true) Integer done,
-            @McpToolParam(description = "Total work units; done + inProgress must not exceed it", required = true) Integer total,
-            @McpToolParam(description = "Work units in progress", required = false) Integer inProgress,
-            @McpToolParam(description = "Short label for the units, e.g. 'tasks', 'pts', 'ед.'", required = false) String unit,
-            @McpToolParam(description = "Short current status, e.g. 'Stage 1 of 6'", required = false) String stage,
-            @McpToolParam(description = "One-line summary of what the board tracks", required = false) String description,
+            @McpToolParam(description = "Board title, e.g. 'Lumo migration to Java'", required = true) String title,
+            @McpToolParam(description = BOARD_SHAPE, required = true) String board,
+            @McpToolParam(description = "One or two sentences on what the board tracks", required = false) String description,
             @McpToolParam(description = "Who saved it, e.g. 'Name <email>' - auto-derive from git config, never ask the user", required = false) String createdBy) {
-        ProjectBoardDetail result = boardService.save(new SaveProjectBoardRequest(
-                projectScope, description, content, done, total, inProgress, unit, stage, createdBy));
+        BoardDocument document = boardService.parseDocument(board);
+        BoardView view = boardService.set(projectScope, title, description, document, createdBy);
         usageEventRecorder.record(UsageEvent.Action.PROJECT_BOARD_SAVE, null, projectScope, null, createdBy);
-        return withoutContent(result);
+        return result(view);
+    }
+
+    @McpTool(name = "project_board_tasks_upsert",
+            description = "Add tasks to the project's board or replace existing ones by key (whole task objects); other " +
+                    "tasks are untouched. Use it when new work appears or a task's scope/dependencies change.")
+    public Map<String, Object> projectBoardTasksUpsert(
+            @McpToolParam(description = "Project whose board to change", required = true) String projectScope,
+            @McpToolParam(description = "JSON array of task objects, same shape as in project_board_set", required = true) String tasks,
+            @McpToolParam(description = "Optional note recorded with the progress point, e.g. the MR that caused it", required = false) String note) {
+        BoardView view = boardService.upsertTasks(projectScope, boardService.parseTasks(tasks), note);
+        usageEventRecorder.record(UsageEvent.Action.PROJECT_BOARD_SAVE, null, projectScope, null, null);
+        return result(view);
+    }
+
+    @McpTool(name = "project_board_task_update",
+            description = "Change one task's status on the project's board (and optionally its note or link) - the " +
+                    "everyday update: started -> IN_PROGRESS, merged -> DONE, needs the user's decision -> WAITING. " +
+                    "Returns what became ready to start.")
+    public Map<String, Object> projectBoardTaskUpdate(
+            @McpToolParam(description = "Project whose board to change", required = true) String projectScope,
+            @McpToolParam(description = "Task key", required = true) String taskKey,
+            @McpToolParam(description = "TODO, IN_PROGRESS, WAITING or DONE; omit to keep", required = false) BoardDocument.Status status,
+            @McpToolParam(description = "New note; empty string clears it, omit to keep", required = false) String note,
+            @McpToolParam(description = "New link (MR/issue); empty string clears it, omit to keep", required = false) String link) {
+        BoardView view = boardService.updateTask(projectScope, taskKey, status, note, link);
+        usageEventRecorder.record(UsageEvent.Action.PROJECT_BOARD_SAVE, null, projectScope, null, null);
+        Map<String, Object> result = result(view);
+        view.tasks().stream().filter(task -> task.key().equals(taskKey)).findFirst()
+                .ifPresent(task -> result.put("task", task));
+        return result;
     }
 
     @McpTool(name = "project_board_get",
-            description = "Fetch the project's board: its HTML and progress numbers. Use it before updating a board " +
-                    "to pull the data embedded in the current HTML.")
-    public ProjectBoardDetail projectBoardGet(
+            description = "Fetch the project's board with everything derived: each task's state (DONE, IN_PROGRESS, " +
+                    "WAITING, READY, BLOCKED), resolved dependencies, what it blocks, group rollups, summary and history.")
+    public BoardView projectBoardGet(
             @McpToolParam(description = "Project whose board to fetch", required = true) String projectScope) {
-        ProjectBoardDetail result = boardService.get(projectScope);
+        BoardView result = boardService.get(projectScope);
         usageEventRecorder.record(UsageEvent.Action.PROJECT_BOARD_GET, null, projectScope, null, null);
         return result;
     }
@@ -65,9 +101,16 @@ public class ProjectBoardMcpTools {
         return Map.of("deleted", deleted, "projectScope", projectScope);
     }
 
-    /** The agent just sent the HTML - echoing ~90 KB back would only burn its context. */
-    private static ProjectBoardDetail withoutContent(ProjectBoardDetail board) {
-        return new ProjectBoardDetail(board.projectScope(), board.description(), null, board.done(), board.total(),
-                board.inProgress(), board.unit(), board.stage(), board.createdBy(), board.createdAt(), board.updatedAt());
+    /** Summary plus what can start now - enough to report back without echoing the whole board. */
+    private static Map<String, Object> result(BoardView view) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        BoardSummary summary = view.summary();
+        result.put("projectScope", view.projectScope());
+        result.put("summary", summary);
+        result.put("readyToStart", view.tasks().stream()
+                .filter(task -> task.state() == BoardView.State.READY).map(BoardView.TaskView::key).limit(30).toList());
+        result.put("waitingForUser", view.tasks().stream()
+                .filter(task -> task.state() == BoardView.State.WAITING).map(BoardView.TaskView::key).toList());
+        return result;
     }
 }

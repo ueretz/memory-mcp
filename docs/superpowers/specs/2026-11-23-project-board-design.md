@@ -66,3 +66,25 @@ folder-like card that leads to its own page.
 ## Builder's calls
 
 - Validation messages, card/strip visuals, empty states, skill wording.
+
+## Revision — the board is platform UI, not agent HTML
+
+After trying the HTML board the user asked for boards to be part of the system: the agent only
+fills in data, the dashboard owns the design. This supersedes the HTML/progress-fields design above.
+
+- Data (`V27`): `project_boards.data` JSONB = `{stages, groups, tasks, history}`; `title`,
+  `description` columns. Task: `key, title, description, group, stage, size (S/M/L/XL = 1/2/4/8),
+  status (TODO|IN_PROGRESS|WAITING|DONE), dependsOn (task or group keys), link, note, doneAt`.
+- Derived on the server (`BoardCalculator`): group references expand to that group's tasks of the
+  same or an earlier stage; cycles and unknown references are rejected; TODO becomes READY (all deps
+  done) or BLOCKED; per-task `blocking` and `unblocks`; group rollups; summary (counts, points,
+  current stage). History gets a point whenever done/total change; `doneAt` is stamped on DONE.
+- MCP: `project_board_set` (whole structure), `project_board_task_update` (everyday status),
+  `project_board_tasks_upsert`, `project_board_get`, `project_board_delete`.
+- UI: project page shows a summary card (total / done / in progress / waiting, stacked bar, current
+  stage) linking to `/p/:project/board` - a wide page with headline progress + forecast, and tabs:
+  Overview (waiting for the user, in progress, ready to start sorted by how much they unblock;
+  burn-up with forecast; stages with group chips), Tasks (filters, grouped by stage), Dependencies
+  (Vue Flow layered graph of groups or of a stage's/group's tasks with outside dependencies dashed;
+  selecting a node highlights its chain). A side panel shows one task: what it waits on and what
+  waits on it.

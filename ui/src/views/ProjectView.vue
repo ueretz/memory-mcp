@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { deleteProject, fetchEntries, fetchFolders, fetchProjectBoard, fetchSettings, fetchStats, fetchTasks } from '@/api/client'
 import AppIcon from '@/components/AppIcon.vue'
+import BoardStackedBar from '@/components/BoardStackedBar.vue'
 import CommonCard from '@/components/CommonCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -16,6 +17,7 @@ import { useAsyncData } from '@/composables/useAsyncData'
 import { dataVersion } from '@/lib/dataVersion'
 import { relativeTime } from '@/lib/format'
 import { boardLocation, graphLocation } from '@/lib/links'
+import { STATE_META, percent, summaryCounts } from '@/lib/projectBoard'
 
 const props = defineProps<{ project: string }>()
 
@@ -26,23 +28,20 @@ const { data: board, error: boardError, reload: reloadBoard } = useAsyncData(
   () => fetchProjectBoard(project.value),
   [project],
 )
+const boardSummary = computed(() => board.value?.summary ?? null)
 const boardPercent = computed(() =>
-  board.value && board.value.total > 0 ? Math.round((board.value.done / board.value.total) * 100) : 0,
+  boardSummary.value ? percent(boardSummary.value.doneTasks, boardSummary.value.totalTasks) : 0,
 )
-function boardShare(value: number | null): number {
-  return board.value && board.value.total > 0 && value ? (value / board.value.total) * 100 : 0
-}
 const boardStats = computed(() => {
-  if (!board.value) {
+  const summary = boardSummary.value
+  if (!summary) {
     return []
   }
-  const { done, total, inProgress, unit } = board.value
-  const suffix = unit ? ` · ${unit}` : ''
   return [
-    { label: `Total${suffix}`, value: total, dot: null },
-    { label: 'Done', value: done, dot: 'bg-agent-done' },
-    { label: 'In progress', value: inProgress ?? 0, dot: 'bg-agent-in-progress' },
-    { label: 'Remaining', value: Math.max(total - done - (inProgress ?? 0), 0), dot: 'bg-agent-todo' },
+    { label: 'Всего задач', value: summary.totalTasks, dot: null },
+    { label: STATE_META.DONE.label, value: summary.doneTasks, dot: STATE_META.DONE.fill },
+    { label: STATE_META.IN_PROGRESS.label, value: summary.inProgressTasks, dot: STATE_META.IN_PROGRESS.fill },
+    { label: STATE_META.WAITING.label, value: summary.waitingTasks, dot: STATE_META.WAITING.fill },
   ]
 })
 
@@ -136,7 +135,7 @@ async function confirmDelete() {
 
     <ErrorState v-if="boardError" :message="boardError" class="mb-9" @retry="reloadBoard" />
     <RouterLink
-      v-else-if="board"
+      v-else-if="board && boardSummary"
       :to="boardLocation(project)"
       class="group mb-9 flex flex-col gap-4 rounded-2xl border border-border bg-panel p-5 transition duration-200 hover:border-accent/40 hover:shadow-panel"
     >
@@ -145,13 +144,15 @@ async function confirmDelete() {
           <h2 class="flex items-center gap-2 text-[13px] font-semibold tracking-wide text-content uppercase">
             <AppIcon name="chart" class="size-4 text-faint" />
             Board
+            <span class="truncate font-normal tracking-normal text-muted normal-case">· {{ board.title }}</span>
           </h2>
           <p class="truncate text-[12px] text-faint">
-            <template v-if="board.stage">{{ board.stage }} · </template>updated {{ relativeTime(board.updatedAt) }}
+            <template v-if="boardSummary.currentStage">Сейчас: {{ boardSummary.currentStage }} · </template>обновлено
+            {{ relativeTime(board.updatedAt) }}
           </p>
         </div>
         <span class="inline-flex shrink-0 items-center gap-1 text-[12.5px] text-muted transition group-hover:text-accent">
-          Open board
+          Открыть борду
           <AppIcon name="chevron" class="size-3.5 transition group-hover:translate-x-0.5" />
         </span>
       </div>
@@ -167,10 +168,7 @@ async function confirmDelete() {
       </div>
 
       <div class="flex items-center gap-3">
-        <div class="flex h-2 flex-1 overflow-hidden rounded-full bg-elevated">
-          <div class="bg-agent-done" :style="{ width: `${boardShare(board.done)}%` }" />
-          <div class="bg-agent-in-progress" :style="{ width: `${boardShare(board.inProgress)}%` }" />
-        </div>
+        <BoardStackedBar :counts="summaryCounts(boardSummary)" :total="boardSummary.totalTasks" :height="8" class="flex-1" />
         <span class="shrink-0 text-[13px] font-semibold text-content tabular-nums">{{ boardPercent }}%</span>
       </div>
     </RouterLink>

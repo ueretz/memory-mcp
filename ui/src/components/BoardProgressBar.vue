@@ -1,48 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { BoardProgress } from '@/api/types'
+import type { BoardSummary } from '@/api/types'
+import { percent, summaryCounts } from '@/lib/projectBoard'
 
-const props = withDefaults(defineProps<{ progress: BoardProgress; compact?: boolean }>(), { compact: false })
+import BoardStackedBar from './BoardStackedBar.vue'
 
-const percent = computed(() =>
-  props.progress.total > 0 ? Math.round((props.progress.done / props.progress.total) * 100) : 0,
-)
+/** Compact board progress for the project card: counts, percent, stacked bar, current stage. */
+const props = defineProps<{ summary: BoardSummary }>()
 
-function share(value: number | null): number {
-  return props.progress.total > 0 && value ? (value / props.progress.total) * 100 : 0
-}
-
-const counts = computed(() => {
-  const unit = props.progress.unit ? ` ${props.progress.unit}` : ''
-  return `${props.progress.done} / ${props.progress.total}${unit}`
-})
+const done = computed(() => percent(props.summary.doneTasks, props.summary.totalTasks))
 </script>
 
 <template>
   <div class="flex min-w-0 flex-col gap-1.5">
-    <div class="flex items-baseline justify-between gap-3">
-      <span class="min-w-0 truncate text-content tabular-nums" :class="compact ? 'text-[12px]' : 'text-[13px] font-medium'">
-        {{ counts }}
-        <span v-if="progress.inProgress" class="text-muted">· {{ progress.inProgress }} in progress</span>
+    <div class="flex items-baseline justify-between gap-3 text-[12px]">
+      <span class="min-w-0 truncate text-content tabular-nums">
+        {{ summary.doneTasks }} / {{ summary.totalTasks }} задач
+        <span v-if="summary.inProgressTasks" class="text-muted">· {{ summary.inProgressTasks }} в работе</span>
       </span>
-      <span class="shrink-0 font-semibold text-content tabular-nums" :class="compact ? 'text-[12px]' : 'text-[15px]'">
-        {{ percent }}%
-      </span>
+      <span class="shrink-0 font-semibold text-content tabular-nums">{{ done }}%</span>
     </div>
-    <div
-      class="flex overflow-hidden rounded-full bg-elevated"
-      :class="compact ? 'h-1.5' : 'h-2'"
-      role="progressbar"
-      :aria-valuenow="percent"
-      aria-valuemin="0"
-      aria-valuemax="100"
-    >
-      <div class="bg-agent-done" :style="{ width: `${share(progress.done)}%` }" />
-      <div class="bg-agent-in-progress" :style="{ width: `${share(progress.inProgress)}%` }" />
-    </div>
-    <span v-if="progress.stage" class="truncate text-muted" :class="compact ? 'text-[11.5px]' : 'text-[12.5px]'">
-      {{ progress.stage }}
-    </span>
+    <BoardStackedBar :counts="summaryCounts(summary)" :total="summary.totalTasks" :height="6" />
+    <span v-if="summary.currentStage" class="truncate text-[11.5px] text-muted">{{ summary.currentStage }}</span>
   </div>
 </template>

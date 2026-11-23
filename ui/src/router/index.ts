@@ -6,6 +6,8 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Full-bleed page: App.vue skips the sidebar/header/content column for these. */
     bare?: boolean
+    /** Wide page: App.vue widens the content column (boards, graphs). */
+    wide?: boolean
   }
 }
 
@@ -34,7 +36,7 @@ export const router = createRouter({
       name: 'project-board',
       component: () => import('@/views/BoardView.vue'),
       props: true,
-      meta: { bare: true },
+      meta: { wide: true },
     },
     {
       path: '/p/:project/graph',

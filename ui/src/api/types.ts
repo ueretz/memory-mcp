@@ -37,14 +37,95 @@ export interface AgentTaskSummary {
   dependsOnId: number | null
 }
 
-/** A project board's progress numbers, without its HTML. */
-export interface BoardProgress {
-  done: number
-  total: number
-  inProgress: number | null
-  unit: string | null
-  stage: string | null
+/** What the agent sets on a board task. */
+export type BoardStatus = 'TODO' | 'IN_PROGRESS' | 'WAITING' | 'DONE'
+/** Derived: a TODO task is READY when all of its dependencies are DONE, BLOCKED otherwise. */
+export type BoardState = 'DONE' | 'IN_PROGRESS' | 'WAITING' | 'READY' | 'BLOCKED'
+export type BoardSize = 'S' | 'M' | 'L' | 'XL'
+
+/** A board's headline numbers - shown on the project page and the project card. */
+export interface BoardSummary {
+  title: string | null
+  totalTasks: number
+  doneTasks: number
+  inProgressTasks: number
+  waitingTasks: number
+  readyTasks: number
+  blockedTasks: number
+  totalPoints: number
+  donePoints: number
+  currentStage: string | null
+  updatedAt: string | null
+}
+
+export interface BoardStage {
+  key: string
+  title: string
   description: string | null
+}
+
+export interface BoardStateCounts {
+  total: number
+  done: number
+  inProgress: number
+  waiting: number
+  ready: number
+  blocked: number
+  totalPoints: number
+  donePoints: number
+}
+
+export interface BoardGroup {
+  key: string
+  title: string
+  description: string | null
+  stage: string | null
+  state: BoardState
+  dependsOnGroups: string[]
+  counts: BoardStateCounts
+}
+
+export interface BoardTask {
+  key: string
+  title: string
+  description: string | null
+  group: string | null
+  stage: string | null
+  size: BoardSize | null
+  points: number
+  status: BoardStatus
+  state: BoardState
+  /** Resolved task keys (group references expanded). */
+  dependsOn: string[]
+  /** Tasks that wait on this one. */
+  blocking: string[]
+  /** How many tasks become ready once this one is done. */
+  unblocks: number
+  link: string | null
+  note: string | null
+  doneAt: string | null
+}
+
+export interface BoardHistoryPoint {
+  at: string
+  doneTasks: number
+  totalTasks: number
+  donePoints: number
+  totalPoints: number
+  note: string | null
+}
+
+export interface ProjectBoard {
+  projectScope: string
+  title: string
+  description: string | null
+  stages: BoardStage[]
+  groups: BoardGroup[]
+  tasks: BoardTask[]
+  history: BoardHistoryPoint[]
+  summary: BoardSummary
+  createdBy: string | null
+  createdAt: string
   updatedAt: string
 }
 
@@ -53,14 +134,7 @@ export interface ProjectSummary {
   commonEntryCount: number
   taskCount: number
   /** null when the project has no board. */
-  board: BoardProgress | null
-}
-
-export interface ProjectBoardDetail extends BoardProgress {
-  projectScope: string
-  content: string
-  createdBy: string | null
-  createdAt: string
+  board: BoardSummary | null
 }
 
 export interface TaskSummary {

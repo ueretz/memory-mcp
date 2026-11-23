@@ -3,9 +3,8 @@ package ru.iuribabalin.memorymcp.service;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import ru.iuribabalin.memorymcp.dto.BoardProgress;
+import ru.iuribabalin.memorymcp.board.BoardSummary;
 import ru.iuribabalin.memorymcp.dto.ProjectSummary;
-import ru.iuribabalin.memorymcp.entity.ProjectBoard;
 import ru.iuribabalin.memorymcp.repository.FolderRepository;
 import ru.iuribabalin.memorymcp.repository.MemoryNodeRepository;
 import ru.iuribabalin.memorymcp.repository.ProjectBoardRepository;
@@ -14,8 +13,6 @@ import ru.iuribabalin.memorymcp.repository.UsageEventRepository;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Service
 public class ProjectService {
@@ -25,23 +22,25 @@ public class ProjectService {
     private final FolderRepository folderRepository;
     private final UsageEventRepository usageEventRepository;
     private final ProjectBoardRepository boardRepository;
+    private final ProjectBoardService boardService;
     private final EntityManager entityManager;
 
     public ProjectService(MemoryNodeRepository nodeRepository, TaskRepository taskRepository,
                            FolderRepository folderRepository, UsageEventRepository usageEventRepository,
-                           ProjectBoardRepository boardRepository, EntityManager entityManager) {
+                           ProjectBoardRepository boardRepository, ProjectBoardService boardService,
+                           EntityManager entityManager) {
         this.nodeRepository = nodeRepository;
         this.taskRepository = taskRepository;
         this.folderRepository = folderRepository;
         this.usageEventRepository = usageEventRepository;
         this.boardRepository = boardRepository;
+        this.boardService = boardService;
         this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
     public List<ProjectSummary> list() {
-        Map<String, ProjectBoard> boards = boardRepository.findAll().stream()
-                .collect(Collectors.toMap(ProjectBoard::getProjectScope, Function.identity()));
+        Map<String, BoardSummary> boards = boardService.summaries();
         return nodeRepository.findAllProjectScopes().stream()
                 .distinct()
                 .sorted()
@@ -49,7 +48,7 @@ public class ProjectService {
                         scope,
                         nodeRepository.countByProjectScopeAndTaskIsNull(scope),
                         taskRepository.countByProjectScope(scope),
-                        boards.containsKey(scope) ? BoardProgress.of(boards.get(scope)) : null))
+                        boards.get(scope)))
                 .toList();
     }
 

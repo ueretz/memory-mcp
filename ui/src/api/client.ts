@@ -15,7 +15,7 @@ import type {
   PipelineRunSummary,
   PipelineSummary,
   PipelineUpsertRequest,
-  ProjectBoardDetail,
+  ProjectBoard,
   ProjectSummary,
   SetupInfo,
   SettingSummary,
@@ -119,9 +119,9 @@ export function fetchProjects(): Promise<ProjectSummary[]> {
 }
 
 /** The project's board, or null when it has none. */
-export async function fetchProjectBoard(projectScope: string): Promise<ProjectBoardDetail | null> {
+export async function fetchProjectBoard(projectScope: string): Promise<ProjectBoard | null> {
   try {
-    return await getJson<ProjectBoardDetail>(`/api/projects/${encodeURIComponent(projectScope)}/board`)
+    return await getJson<ProjectBoard>(`/api/projects/${encodeURIComponent(projectScope)}/board`)
   } catch (cause) {
     if (cause instanceof ApiError && cause.status === 404) {
       return null

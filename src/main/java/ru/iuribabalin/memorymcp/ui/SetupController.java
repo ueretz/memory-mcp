@@ -50,7 +50,7 @@ public class SetupController {
                             "skill/agent-task-report/assets/agent_task_report_template.html")),
             new SkillDefinition("project-board",
                     "project-board",
-                    "Builds a project's live HTML board (tasks, progress, stages) and saves it with project_board_save.",
+                    "Fills in the project board (stages, tasks, statuses, dependencies) that the dashboard renders.",
                     List.of("skill/project-board/SKILL.md"))
     );
 

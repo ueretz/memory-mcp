@@ -54,10 +54,6 @@ export function boardLocation(projectScope: string): RouteLocationRaw {
   return { name: 'project-board', params: { project: projectScope } }
 }
 
-export function boardHtmlHref(projectScope: string): string {
-  return `/api/projects/${encodeURIComponent(projectScope)}/board/html`
-}
-
 export function folderLocation(projectScope: string, name: string): RouteLocationRaw {
   return { name: 'folder', params: { project: projectScope, folder: name } }
 }

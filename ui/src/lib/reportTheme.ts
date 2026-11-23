@@ -38,10 +38,3 @@ function forceColorScheme(html: string, theme: 'dark' | 'light'): string {
   const pin = `<style>:root{color-scheme:${theme} !important}</style>`
   return /<\/head>/i.test(resolved) ? resolved.replace(/<\/head>/i, `${pin}</head>`) : pin + resolved
 }
-
-/**
- * Sandbox for a project board: scripts for its charts, and links the board's author marked
- * `target="_top"`/`_blank` (to its stage pages) may navigate on a user click. No same-origin, so
- * the board can't reach the dashboard's API or storage.
- */
-export const BOARD_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation'

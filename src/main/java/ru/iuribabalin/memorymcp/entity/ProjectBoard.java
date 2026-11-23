@@ -4,13 +4,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 
 /**
- * A project's board: one self-contained HTML page plus structured progress numbers. Keyed by the
- * project scope - at most one per project. The HTML is opaque to the dashboard, which is why the
- * numbers are stored next to it and always written together with it.
+ * A project's board: stages, groups and tasks with statuses and dependencies, rendered by the
+ * dashboard. At most one per project. {@code data} is a {@link ru.iuribabalin.memorymcp.board.BoardDocument}
+ * serialized as JSON - boards are small and always read and written whole.
  */
 @Entity
 @Table(name = "project_boards")
@@ -20,26 +22,15 @@ public class ProjectBoard {
     @Column(name = "project_scope", length = 200)
     private String projectScope;
 
+    @Column(length = 300)
+    private String title;
+
     @Column(length = 1000)
     private String description;
 
-    @Column(nullable = false, columnDefinition = "text")
-    private String content;
-
-    @Column(nullable = false)
-    private int done;
-
-    @Column(nullable = false)
-    private int total;
-
-    @Column(name = "in_progress")
-    private Integer inProgress;
-
-    @Column(length = 40)
-    private String unit;
-
-    @Column(length = 200)
-    private String stage;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false, columnDefinition = "jsonb")
+    private String data;
 
     @Column(name = "created_by", length = 300)
     private String createdBy;
@@ -58,6 +49,14 @@ public class ProjectBoard {
         this.projectScope = projectScope;
     }
 
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
     public String getDescription() {
         return description;
     }
@@ -66,52 +65,12 @@ public class ProjectBoard {
         this.description = description;
     }
 
-    public String getContent() {
-        return content;
+    public String getData() {
+        return data;
     }
 
-    public void setContent(String content) {
-        this.content = content;
-    }
-
-    public int getDone() {
-        return done;
-    }
-
-    public void setDone(int done) {
-        this.done = done;
-    }
-
-    public int getTotal() {
-        return total;
-    }
-
-    public void setTotal(int total) {
-        this.total = total;
-    }
-
-    public Integer getInProgress() {
-        return inProgress;
-    }
-
-    public void setInProgress(Integer inProgress) {
-        this.inProgress = inProgress;
-    }
-
-    public String getUnit() {
-        return unit;
-    }
-
-    public void setUnit(String unit) {
-        this.unit = unit;
-    }
-
-    public String getStage() {
-        return stage;
-    }
-
-    public void setStage(String stage) {
-        this.stage = stage;
+    public void setData(String data) {
+        this.data = data;
     }
 
     public String getCreatedBy() {
